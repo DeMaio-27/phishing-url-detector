@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Segreti
+.env
+
+# Dati (documentati in data/README.md, non versionati)
+data/*
+!data/README.md
+
+# Modelli addestrati (si rigenerano con lo script di training)
+models/*
+!models/.gitkeep
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
