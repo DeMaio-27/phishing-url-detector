@@ -1,0 +1,158 @@
+import pytest
+
+from src.features import (
+    count_digits,
+    count_dots,
+    count_hyphens,
+    entropy,
+    extract_features,
+    has_suspicious_word,
+    hostname_length,
+    is_ip,
+)
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("example.com", 11),
+        ("", 0),
+        ("WWW.Example.COM", 15),
+    ],
+)
+def test_hostname_length(hostname, expected):
+    assert hostname_length(hostname) == expected
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("example.com", 1),
+        ("sub.example.co.uk", 3),
+        ("localhost", 0),
+        ("", 0),
+    ],
+)
+def test_count_dots(hostname, expected):
+    assert count_dots(hostname) == expected
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("secure-login.example.com", 1),
+        ("example.com", 0),
+        ("a-b-c.example", 2),
+        ("", 0),
+    ],
+)
+def test_count_hyphens(hostname, expected):
+    assert count_hyphens(hostname) == expected
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("example123.com", 3),
+        ("123.example", 3),
+        ("example.com", 0),
+        ("", 0),
+    ],
+)
+def test_count_digits(hostname, expected):
+    assert count_digits(hostname) == expected
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("192.168.1.1", True),
+        ("2001:db8::1", True),
+        ("example.com", False),
+        ("256.1.1.1", False),
+        ("", False),
+    ],
+)
+def test_is_ip(hostname, expected):
+    assert is_ip(hostname) is expected
+
+
+def test_entropy_empty_string():
+    assert entropy("") == 0.0
+
+
+def test_entropy_single_repeated_character():
+    assert entropy("aaaa") == 0.0
+
+
+def test_entropy_uniform_two_characters():
+    assert entropy("abab") == pytest.approx(1.0)
+
+
+def test_entropy_all_unique_characters():
+    assert entropy("abcd") == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize(
+    "hostname",
+    [
+        "login.example.com",
+        "secure.example.com",
+        "verify.example.com",
+        "account.example.com",
+        "update.example.com",
+        "bank.example.com",
+    ],
+)
+def test_has_suspicious_word_detects_words(hostname):
+    assert has_suspicious_word(hostname) == 1
+
+
+@pytest.mark.parametrize(
+    "hostname",
+    [
+        "example.com",
+        "shop.example.org",
+        "mywebsite.net",
+        "",
+    ],
+)
+def test_has_suspicious_word_returns_zero_when_absent(hostname):
+    assert has_suspicious_word(hostname) == 0
+
+
+def test_extract_features_returns_expected_keys_and_values():
+    result = extract_features(" Secure-Login123.Example.com ")
+
+    assert result == {
+        "hostname_length": len("secure-login123.example.com"),
+        "dots": 2,
+        "hyphens": 1,
+        "digits": 3,
+        "is_ip": 0,
+        "entropy": entropy("secure-login123.example.com"),
+        "has_suspicious_word": 1,
+    }
+
+
+def test_extract_features_normalizes_hostname():
+    result = extract_features("  WWW.Example.COM  ")
+
+    assert result["hostname_length"] == len("www.example.com")
+    assert result["dots"] == 2
+    assert result["has_suspicious_word"] == 0
+
+
+def test_extract_features_identifies_ip():
+    result = extract_features("192.168.1.1")
+
+    assert result["is_ip"] == 1
+
+
+def test_extract_features_returns_numeric_features():
+    result = extract_features("example123.com")
+
+    assert all(
+        isinstance(value, (int, float))
+        for value in result.values()
+    )
