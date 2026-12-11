@@ -41,7 +41,7 @@ The model barely beats the one-line rule: it mostly learns the dot count. False 
 - Keyword features (e.g. `bank`) also match legitimate sites.
 
 ## Roadmap
-- [ ] v0.1 – data, feature extraction, baseline
+- [✅] v0.1 – data, feature extraction, baseline
 - [ ] v0.2 – model comparison and evaluation
 - [ ] v0.3 – FastAPI, web interface, Docker
 - [ ] v1.0 – documentation, results, and limitations
