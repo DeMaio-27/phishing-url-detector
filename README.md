@@ -8,6 +8,38 @@ A machine-learning-based phishing URL classifier exposed through a REST API.
 Given a URL, estimate the probability that it is a phishing URL using lexical features 
 (length, special characters, entropy, TLD, etc.) and a classification model.
 
+## Status
+
+**v0.1** – dataset, exploratory analysis, feature extraction and baseline model.
+
+## Dataset
+
+31,386 hostnames, balanced: 15,693 phishing (PhishTank, downloaded 2026-12-11) and 15,693 legitimate (random sample of the Tranco top 1M). Only the hostname is classified, not the full URL. See `data/README.md` for download instructions.
+
+## Key findings from the EDA
+
+- 78% of phishing hostnames have two dots, while 90% of legitimate ones have one. This is mostly a **source bias**: Tranco lists registered domains, PhishTank lists full hostnames with subdomains.
+- 48% of phishing hostnames sit on 15 free hosting platforms (`web.app`, `firebaseapp.com`, `r2.dev`, `weebly.com`, …).
+- Many hostnames belong to the same campaign, so train and test are split **by base domain** to avoid leakage.
+
+## Baseline results (v0.1)
+
+Logistic regression on 7 hostname features, `StratifiedGroupKFold` split by base domain, 6,278 test hostnames.
+
+| Model | Precision (phishing) | Recall (phishing) | F1 (phishing) |
+|---|---|---|---|
+| Rule: 2+ dots = phishing | – | – | 0.857 |
+| Logistic regression | 0.90 | 0.84 | 0.870 |
+
+The model barely beats the one-line rule: it mostly learns the dot count. False positive rate on legitimate sites is 9.6%. Reducing it is the goal of v0.2.
+
+## Limitations
+
+- Hostname only: no path, page content or domain age.
+- Source bias between PhishTank and Tranco (subdomains, free hosting platforms).
+- Base domain uses the last two labels, so suffixes like `co.uk` are handled incorrectly.
+- Keyword features (e.g. `bank`) also match legitimate sites.
+
 ## Roadmap
 - [ ] v0.1 – data, feature extraction, baseline
 - [ ] v0.2 – model comparison and evaluation
@@ -36,3 +68,4 @@ To be completed.
 
 ## License
 MIT; see `LICENSE`.
+
