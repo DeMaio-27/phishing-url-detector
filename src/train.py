@@ -1,83 +1,104 @@
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    classification_report,
-    confusion_matrix,
-    f1_score,
-)
+from sklearn.metrics import confusion_matrix, f1_score
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from src.features import base_domain, extract_features
 
-DATA_PATH = Path("data/processed/dataset.csv")
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_PATH = BASE_DIR / "data" / "processed" / "dataset.csv"
 RANDOM_STATE = 42
+N_SPLITS = 5
+
+
+class DotsRule:
+    """Baseline senza apprendimento: phishing se l'hostname ha 2 o piu' punti."""
+
+    def fit(self, X, y):
+        return self
+
+    def predict(self, X):
+        return (X["dots"] >= 2).astype(int).to_numpy()
+
+
+def build_models():
+    return {
+        "Regola dots >= 2": DotsRule(),
+        "Regressione logistica": Pipeline([
+            ("scaler", StandardScaler()),
+            ("classifier", LogisticRegression(
+                max_iter=1000,
+                random_state=RANDOM_STATE
+            )),
+        ]),
+        "Random forest": RandomForestClassifier(
+            n_estimators=300,
+            min_samples_leaf=5,
+            n_jobs=-1,
+            random_state=RANDOM_STATE
+        ),
+        "Gradient boosting": HistGradientBoostingClassifier(
+            random_state=RANDOM_STATE
+        ),
+    }
+
+
+def false_positive_rate(y_true, y_pred):
+    tn, fp, _, _ = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
+    return fp / (tn + fp)
 
 
 def main():
     df = pd.read_csv(DATA_PATH)
 
     X = pd.DataFrame(df["hostname"].apply(extract_features).tolist())
-    y = df["label"]
+    y = df["label"].to_numpy()
     groups = df["hostname"].apply(base_domain)
 
+    # I legittimi (Tranco) non hanno mai sottodomini: su questo sottoinsieme
+    # il conteggio dei punti non basta e si vede il segnale "vero".
+    no_subdomain = (df["hostname"] == groups).to_numpy()
+
     splitter = StratifiedGroupKFold(
-        n_splits=5,
+        n_splits=N_SPLITS,
         shuffle=True,
         random_state=RANDOM_STATE
     )
+    folds = list(splitter.split(X, y, groups))
 
-    train_idx, test_idx = next(splitter.split(X, y, groups))
+    for train_idx, test_idx in folds:
+        shared = set(groups.iloc[train_idx]) & set(groups.iloc[test_idx])
+        assert not shared, "Lo stesso dominio base e' sia in train che in test"
 
-    X_train = X.iloc[train_idx]
-    X_test = X.iloc[test_idx]
-    y_train = y.iloc[train_idx]
-    y_test = y.iloc[test_idx]
-    groups_train = groups.iloc[train_idx]
-    groups_test = groups.iloc[test_idx]
+    print(f"Righe: {len(df)}  Gruppi: {groups.nunique()}  Fold: {N_SPLITS}")
+    print(f"Righe senza sottodominio: {no_subdomain.sum()}\n")
+    print(f"{'Modello':<24}{'F1 phishing':>18}{'FP legittimi':>16}{'F1 senza sottodom.':>22}")
 
-    print(f"Righe train: {len(X_train)}")
-    print(f"Righe test: {len(X_test)}")
-    print(f"Quota phishing train: {y_train.mean():.2%}")
-    print(f"Quota phishing test: {y_test.mean():.2%}")
+    for name, model in build_models().items():
+        f1_scores, fp_rates, f1_no_sub = [], [], []
 
-    shared_groups = set(groups_train) & set(groups_test)
+        for train_idx, test_idx in folds:
+            model.fit(X.iloc[train_idx], y[train_idx])
+            y_pred = model.predict(X.iloc[test_idx])
+            y_test = y[test_idx]
+            subset = no_subdomain[test_idx]
 
-    print(f"Gruppi condivisi tra train e test: {len(shared_groups)}")
-    print(f"Intersezione vuota: {len(shared_groups) == 0}")
+            f1_scores.append(f1_score(y_test, y_pred, zero_division=0))
+            fp_rates.append(false_positive_rate(y_test, y_pred))
+            f1_no_sub.append(f1_score(y_test[subset], y_pred[subset], zero_division=0))
 
-    model = Pipeline([
-        ("scaler", StandardScaler()),
-        ("classifier", LogisticRegression(
-            max_iter=1000,
-            random_state=RANDOM_STATE
-        )),
-    ])
-
-    model.fit(X_train, y_train)
-    y_pred = model.predict(X_test)
-
-    print("\nReport di classificazione:")
-    print(classification_report(
-        y_test,
-        y_pred,
-        target_names=["legittimo", "phishing"]
-    ))
-
-    print("Matrice di confusione:")
-    print(confusion_matrix(y_test, y_pred))
-
-    baseline_pred = (X_test["dots"] >= 2).astype(int)
-    baseline_f1 = f1_score(y_test, baseline_pred, zero_division=0)
-
-    model_f1 = f1_score(y_test, y_pred, zero_division=0)
-
-    print("\nConfronto F1-score (classe phishing):")
-    print(f"Regressione logistica: {model_f1:.4f}")
-    print(f"Baseline dots >= 2:    {baseline_f1:.4f}")
+        print(
+            f"{name:<24}"
+            f"{np.mean(f1_scores):>10.4f} ± {np.std(f1_scores):.4f}"
+            f"{np.mean(fp_rates):>16.1%}"
+            f"{np.mean(f1_no_sub):>14.4f} ± {np.std(f1_no_sub):.4f}"
+        )
 
 
 if __name__ == "__main__":
