@@ -1,12 +1,13 @@
 # Phishing URL Detector
 
-A machine-learning-based phishing URL classifier exposed through a REST API.
+A machine-learning classifier that flags phishing hostnames, to be exposed through a REST API.
 
 > Status: in development (defensive study project, using public data only).
 
 ## Objective
-Given a URL, estimate the probability that it is a phishing URL using lexical features 
-(length, special characters, entropy, TLD, etc.) and a classification model.
+Given a URL, estimate the probability that it is a phishing site.
+
+In the current version (v0.1) the model looks **only at the hostname** (e.g. `login.example.com`), not at the full URL, and uses 7 lexical features: length, number of dots, hyphens and digits, whether it is an IP address, character entropy and the presence of suspicious keywords (`login`, `secure`, `verify`, `account`, `update`, `bank`). TLD and base-domain features are planned for v0.2.
 
 ## Status
 
@@ -39,16 +40,17 @@ The model barely beats the one-line rule: it mostly learns the dot count. False 
 - Source bias between PhishTank and Tranco (subdomains, free hosting platforms).
 - Base domain uses the last two labels, so suffixes like `co.uk` are handled incorrectly.
 - Keyword features (e.g. `bank`) also match legitimate sites.
+- Results come from a single train/test fold, not yet averaged across folds.
 
 ## Roadmap
-- [✅] v0.1 – data, feature extraction, baseline
+- [x] v0.1 – data, feature extraction, baseline
 - [ ] v0.2 – model comparison and evaluation
 - [ ] v0.3 – FastAPI, web interface, Docker
 - [ ] v1.0 – documentation, results, and limitations
 
 ## Structure
 ```text
-src/        source code (feature extraction, training, API)
+src/        source code (data loading, feature extraction, training)
 tests/      automated tests
 notebooks/  data exploration
 data/       data (not versioned; see data/README.md)
@@ -57,15 +59,31 @@ docs/       documentation and charts
 ```
 
 ## Setup
+Developed with Python 3.14.
+
 ```bash
 python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\\Scripts\\activate
+
+# Linux / macOS
+source .venv/bin/activate
+# Windows (Git Bash)
+source .venv/Scripts/activate
+# Windows (PowerShell / cmd)
+.venv\Scripts\activate
+
 pip install -r requirements.txt
 ```
 
-## Results and Limitations
-To be completed.
+## Usage
+Run every command from the project root, after downloading the raw data into `data/raw/` (see `data/README.md`).
+
+```bash
+python -m src.data    # build data/processed/dataset.csv
+python -m src.train   # train the baseline and print the evaluation
+pytest                # run the tests
+```
+
+The exploratory analysis is in `notebooks/01_eda.ipynb`.
 
 ## License
 MIT; see `LICENSE`.
-
