@@ -7,44 +7,57 @@ A machine-learning classifier that flags phishing hostnames, to be exposed throu
 ## Objective
 Given a URL, estimate the probability that it is a phishing site.
 
-In the current version (v0.1) the model looks **only at the hostname** (e.g. `login.example.com`), not at the full URL, and uses 7 lexical features: length, number of dots, hyphens and digits, whether it is an IP address, character entropy and the presence of suspicious keywords (`login`, `secure`, `verify`, `account`, `update`, `bank`). TLD and base-domain features are planned for v0.2.
+The model looks **only at the hostname** (e.g. `login.example.com`), not at the full URL, and uses 10 lexical features: length, number of dots, hyphens and digits, digit ratio, length of the longest label, whether it is an IP address, character entropy, suspicious keywords (`login`, `verify`, `bank`, …) and imitated brand names (`paypal`, `microsoft`, …).
 
 ## Status
 
-**v0.1** – dataset, exploratory analysis, feature extraction and baseline model.
+**v0.2** – debiased dataset, 5-fold model comparison.
 
 ## Dataset
 
-31,386 hostnames, balanced: 15,693 phishing (PhishTank, downloaded 2026-12-11) and 15,693 legitimate (random sample of the Tranco top 1M). Only the hostname is classified, not the full URL. See `data/README.md` for download instructions.
+31,382 hostnames, balanced: 15,691 phishing and 15,691 legitimate. Only the hostname is classified, not the full URL. See `data/README.md` for download instructions.
 
-## Key findings from the EDA
-
-- 78% of phishing hostnames have two dots, while 90% of legitimate ones have one. This is mostly a **source bias**: Tranco lists registered domains, PhishTank lists full hostnames with subdomains.
-- 48% of phishing hostnames sit on 15 free hosting platforms (`web.app`, `firebaseapp.com`, `r2.dev`, `weebly.com`, …).
-- Many hostnames belong to the same campaign, so train and test are split **by base domain** to avoid leakage.
-
-## Baseline results (v0.1)
-
-Logistic regression on 7 hostname features, `StratifiedGroupKFold` split by base domain, 6,278 test hostnames.
-
-| Model | Precision (phishing) | Recall (phishing) | F1 (phishing) |
+| Source | Class | Hostnames | Notes |
 |---|---|---|---|
-| Rule: 2+ dots = phishing | – | – | 0.857 |
-| Logistic regression | 0.90 | 0.84 | 0.870 |
+| PhishTank (2026-12-11) | phishing | 15,691 | verified, online |
+| Tranco top 1M | legitimate | 9,785 | registered domains, no subdomain |
+| Cisco Umbrella top 1M (2026-12-14) | legitimate | 5,906 | hostnames with a subdomain |
 
-The model barely beats the one-line rule: it mostly learns the dot count. False positive rate on legitimate sites is 9.6%. Reducing it is the goal of v0.2.
+Both classes have exactly **37.6%** of hostnames with a subdomain. Umbrella hostnames are kept only if their base domain is also in Tranco (Umbrella is DNS-based and contains malicious domains), and are sampled with the same dot distribution as the phishing hostnames with a subdomain.
+
+## Key findings
+
+- **The v0.1 results measured the data sources, not phishing.** In the v0.1 dataset 0% of legitimate hostnames had a subdomain (Tranco lists registered domains) against 38% of phishing ones, so "has a subdomain" was almost a perfect label. Adding legitimate hostnames with subdomains dropped the best F1 from 0.886 to 0.758: that is the honest number.
+- 48% of phishing hostnames sit on free hosting platforms (`web.app`, `firebaseapp.com`, `r2.dev`, `weebly.com`, …).
+- Many hostnames belong to the same campaign, so train and test are split **by base domain**, computed with the Public Suffix List (`tldextract`, private domains included: `evil.web.app` and `other.web.app` are different groups).
+
+## Results (v0.2)
+
+`StratifiedGroupKFold`, 5 folds grouped by base domain, mean ± standard deviation. The last column scores only hostnames without a subdomain, where counting dots does not help.
+
+| Model | F1 (phishing) | False positive rate | F1, no subdomain |
+|---|---|---|---|
+| Rule: 2+ dots = phishing | 0.730 ± 0.006 | 44.1% | 0.793 |
+| Logistic regression | 0.716 ± 0.019 | 25.5% | 0.750 |
+| Random forest | **0.758 ± 0.021** | **18.6%** | **0.814** |
+| Gradient boosting | 0.754 ± 0.020 | 19.4% | 0.809 |
+
+Tree models cut false positives from 44% (rule) to about 19%. Logistic regression no longer beats the rule. The hostname alone carries a limited signal: about one legitimate site in five is still flagged.
+
+### Rejected alternative
+PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of its legitimate URLs are `www.domain.tld` homepages, only 2.8% have a real subdomain (mostly `.edu`/`.gov`), so it would reintroduce the same bias.
 
 ## Limitations
 
-- Hostname only: no path, page content or domain age.
-- Source bias between PhishTank and Tranco (subdomains, free hosting platforms).
-- Base domain uses the last two labels, so suffixes like `co.uk` are handled incorrectly.
-- Keyword features (e.g. `bank`) also match legitimate sites.
-- Results come from a single train/test fold, not yet averaged across folds.
+- Hostname only: no path, page content, certificate or domain age.
+- Free hosting platforms (`web.app`, `firebaseapp.com`, …) have phishing examples but no legitimate counterpart, so the model can still associate them with phishing.
+- Legitimate subdomains come from DNS traffic (Umbrella) and include technical hostnames (CDN, APIs) that users do not visit directly.
+- Keyword and brand features match legitimate sites too, and cover only a few percent of phishing hostnames.
+- Data snapshot of December 2026: phishing changes fast, results will drift.
 
 ## Roadmap
 - [x] v0.1 – data, feature extraction, baseline
-- [ ] v0.2 – model comparison and evaluation
+- [x] v0.2 – debiased dataset, model comparison and evaluation
 - [ ] v0.3 – FastAPI, web interface, Docker
 - [ ] v1.0 – documentation, results, and limitations
 
@@ -79,11 +92,11 @@ Run every command from the project root, after downloading the raw data into `da
 
 ```bash
 python -m src.data    # build data/processed/dataset.csv
-python -m src.train   # train the baseline and print the evaluation
+python -m src.train   # 5-fold comparison of rule, LR, RF and GB
 pytest                # run the tests
 ```
 
-The exploratory analysis is in `notebooks/01_eda.ipynb`.
+The exploratory analysis is in `notebooks/01_eda.ipynb` (run on the v0.1 dataset).
 
 ## License
 MIT; see `LICENSE`.
