@@ -11,15 +11,10 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.features import extract_features
+from src.features import base_domain, extract_features
 
 DATA_PATH = Path("data/processed/dataset.csv")
 RANDOM_STATE = 42
-
-
-def base_domain(hostname):
-    labels = hostname.strip().lower().split(".")
-    return ".".join(labels[-2:]) if len(labels) >= 2 else hostname.strip().lower()
 
 
 def main():
