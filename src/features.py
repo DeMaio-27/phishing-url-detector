@@ -2,6 +2,8 @@ import ipaddress
 import math
 from collections import Counter
 
+import tldextract
+
 SUSPICIOUS_WORDS = (
     "login",
     "secure",
@@ -9,6 +11,12 @@ SUSPICIOUS_WORDS = (
     "account",
     "update",
     "bank",
+)
+
+
+_TLD_EXTRACTOR = tldextract.TLDExtract(
+    include_psl_private_domains=True,
+    suffix_list_urls=(),
 )
 
 
@@ -34,6 +42,20 @@ def is_ip(h):
         return True
     except ValueError:
         return False
+
+
+def base_domain(host: str) -> str:
+    host = host.strip().lower()
+
+    if is_ip(host):
+        return host
+
+    parts = _TLD_EXTRACTOR(host)
+
+    if not parts.suffix or not parts.domain:
+        return host
+
+    return f"{parts.domain}.{parts.suffix}"
 
 
 def entropy(h):

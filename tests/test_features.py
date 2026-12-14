@@ -1,6 +1,7 @@
 import pytest
 
 from src.features import (
+    base_domain,
     count_digits,
     count_dots,
     count_hyphens,
@@ -156,3 +157,16 @@ def test_extract_features_returns_numeric_features():
         isinstance(value, (int, float))
         for value in result.values()
     )
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("login.paypal.com", "paypal.com"),
+        ("www.bbc.co.uk", "bbc.co.uk"),
+        ("evil.web.app", "evil.web.app"),
+        ("192.168.1.1", "192.168.1.1"),
+    ],
+)
+def test_base_domain(hostname, expected):
+    assert base_domain(hostname) == expected
