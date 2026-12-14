@@ -13,6 +13,28 @@ SUSPICIOUS_WORDS = (
     "bank",
 )
 
+# Marchi piu' imitati nel phishing. Solo parole lunghe e specifiche,
+# per non far scattare la feature su domini qualsiasi.
+BRAND_WORDS = (
+    "paypal",
+    "apple",
+    "microsoft",
+    "office365",
+    "outlook",
+    "netflix",
+    "amazon",
+    "facebook",
+    "instagram",
+    "whatsapp",
+    "google",
+    "coinbase",
+    "metamask",
+    "binance",
+    "dhl",
+    "poste",
+    "intesa",
+)
+
 
 _TLD_EXTRACTOR = tldextract.TLDExtract(
     include_psl_private_domains=True,
@@ -58,6 +80,18 @@ def base_domain(host: str) -> str:
     return f"{parts.domain}.{parts.suffix}"
 
 
+def digit_ratio(h):
+    return count_digits(h) / len(h) if h else 0.0
+
+
+def longest_label_length(h):
+    return max((len(label) for label in h.split(".")), default=0)
+
+
+def has_brand_word(h):
+    return int(any(word in h for word in BRAND_WORDS))
+
+
 def entropy(h):
     if not h:
         return 0.0
@@ -86,4 +120,7 @@ def extract_features(h) -> dict:
         "is_ip": int(is_ip(h)),
         "entropy": entropy(h),
         "has_suspicious_word": has_suspicious_word(h),
+        "digit_ratio": digit_ratio(h),
+        "longest_label_length": longest_label_length(h),
+        "has_brand_word": has_brand_word(h),
     }

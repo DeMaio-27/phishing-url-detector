@@ -5,11 +5,14 @@ from src.features import (
     count_digits,
     count_dots,
     count_hyphens,
+    digit_ratio,
     entropy,
     extract_features,
     has_suspicious_word,
+    has_brand_word,
     hostname_length,
     is_ip,
+    longest_label_length,
 )
 
 
@@ -133,6 +136,9 @@ def test_extract_features_returns_expected_keys_and_values():
         "is_ip": 0,
         "entropy": entropy("secure-login123.example.com"),
         "has_suspicious_word": 1,
+        "digit_ratio": 3 / len("secure-login123.example.com"),
+        "longest_label_length": len("secure-login123"),
+        "has_brand_word": 0,
     }
 
 
@@ -170,3 +176,41 @@ def test_extract_features_returns_numeric_features():
 )
 def test_base_domain(hostname, expected):
     assert base_domain(hostname) == expected
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("abc123.com", 0.3),
+        ("example.com", 0.0),
+        ("", 0.0),
+    ],
+)
+def test_digit_ratio(hostname, expected):
+    assert digit_ratio(hostname) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("login.verylonglabel.com", 13),
+        ("a.b.c", 1),
+        ("localhost", 9),
+        ("", 0),
+    ],
+)
+def test_longest_label_length(hostname, expected):
+    assert longest_label_length(hostname) == expected
+
+
+@pytest.mark.parametrize(
+    ("hostname", "expected"),
+    [
+        ("paypal-secure.example.com", 1),
+        ("support-netflix.web.app", 1),
+        ("example.com", 0),
+        ("", 0),
+    ],
+)
+def test_has_brand_word(hostname, expected):
+    assert has_brand_word(hostname) == expected
