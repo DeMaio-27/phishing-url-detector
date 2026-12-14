@@ -3,11 +3,15 @@ from urllib.parse import urlparse
 
 import pandas as pd
 
+from src.features import base_domain
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PHISHING_PATH = BASE_DIR / "data" / "raw" / "phishtank.csv"
 LEGIT_PATH = BASE_DIR / "data" / "raw" / "tranco.csv"
+UMBRELLA_PATH = BASE_DIR / "data" / "raw" / "umbrella.csv"
 OUTPUT_PATH = BASE_DIR / "data" / "processed" / "dataset.csv"
+RANDOM_STATE = 42
 
 
 def extract_hostname(value):
@@ -37,6 +41,14 @@ def extract_hostname(value):
     return hostname if hostname else None
 
 
+def has_subdomain(hostname):
+    return hostname != base_domain(hostname)
+
+
+def count_dots(hostname):
+    return hostname.count(".")
+
+
 def load_phishing(path):
     df = pd.read_csv(path)
 
@@ -60,7 +72,7 @@ def load_legit(path, n):
         names=["rank", "domain"]
     )
 
-    df = df.sample(n=min(n, len(df)), random_state=42)
+    df = df.sample(n=min(n, len(df)), random_state=RANDOM_STATE)
 
     df["hostname"] = df["domain"].apply(extract_hostname)
 
@@ -70,9 +82,70 @@ def load_legit(path, n):
     return df["hostname"].reset_index(drop=True)
 
 
+def load_umbrella_subdomains(path, trusted_domains):
+    """Hostname legittimi con sottodominio, presi da Cisco Umbrella.
+
+    Teniamo solo quelli il cui dominio base e' anche in Tranco: Umbrella
+    misura le query DNS, quindi contiene anche domini malevoli.
+    """
+    df = pd.read_csv(
+        path,
+        header=None,
+        names=["rank", "domain"]
+    )
+
+    df["hostname"] = df["domain"].apply(extract_hostname)
+    df = df.dropna(subset=["hostname"])
+    df = df[~df["hostname"].str.endswith(".arpa")]
+    df = df.drop_duplicates(subset=["hostname"])
+
+    df = df[df["hostname"].apply(has_subdomain)]
+    df = df[df["hostname"].apply(base_domain).isin(trusted_domains)]
+
+    return df["hostname"].reset_index(drop=True)
+
+
+def sample_like(candidates, reference, n):
+    """Campiona n hostname con la stessa distribuzione di punti di reference.
+
+    Senza questo passo i legittimi di Umbrella (spesso hostname tecnici con
+    molti punti) insegnerebbero al modello "tanti punti = legittimo".
+    """
+    candidates = pd.Series(candidates)
+    target_share = pd.Series(reference).apply(count_dots).value_counts(normalize=True)
+    candidate_dots = candidates.apply(count_dots)
+
+    parts = []
+
+    for dots, share in target_share.items():
+        pool = candidates[candidate_dots == dots]
+        k = min(round(share * n), len(pool))
+        parts.append(pool.sample(n=k, random_state=RANDOM_STATE))
+
+    return pd.concat(parts, ignore_index=True)
+
+
 def build_dataset():
     phishing = load_phishing(PHISHING_PATH)
-    legit = load_legit(LEGIT_PATH, len(phishing))
+
+    # I phishing con sottodominio guidano quanti legittimi con sottodominio servono:
+    # cosi' "ha un sottodominio" non distingue piu' le due classi.
+    phishing_with_sub = phishing[phishing.apply(has_subdomain)]
+    n_with_sub = len(phishing_with_sub)
+    n_without_sub = len(phishing) - n_with_sub
+
+    tranco_domains = set(
+        pd.read_csv(LEGIT_PATH, header=None, names=["rank", "domain"])["domain"]
+        .str.strip()
+        .str.lower()
+    )
+
+    legit_plain = load_legit(LEGIT_PATH, n_without_sub)
+    legit_sub = sample_like(
+        load_umbrella_subdomains(UMBRELLA_PATH, tranco_domains),
+        phishing_with_sub,
+        n_with_sub,
+    )
 
     phishing_df = pd.DataFrame({
         "hostname": phishing,
@@ -80,9 +153,9 @@ def build_dataset():
     })
 
     legit_df = pd.DataFrame({
-        "hostname": legit,
+        "hostname": pd.concat([legit_plain, legit_sub], ignore_index=True),
         "label": 0
-    })
+    }).drop_duplicates(subset=["hostname"])
 
     common = set(phishing_df["hostname"]) & set(legit_df["hostname"])
 
@@ -95,7 +168,7 @@ def build_dataset():
         ignore_index=True
     )
 
-    dataset = dataset.sample(frac=1, random_state=42).reset_index(drop=True)
+    dataset = dataset.sample(frac=1, random_state=RANDOM_STATE).reset_index(drop=True)
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     dataset.to_csv(OUTPUT_PATH, index=False)
@@ -114,3 +187,7 @@ if __name__ == "__main__":
         0: "Legittimi",
         1: "Phishing"
     }))
+    print("\nQuota con sottodominio per classe:")
+    print(dataset.groupby("label")["hostname"].apply(
+        lambda h: h.apply(has_subdomain).mean()
+    ).rename({0: "Legittimi", 1: "Phishing"}).round(3))
