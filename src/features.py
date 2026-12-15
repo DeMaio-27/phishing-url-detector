@@ -89,7 +89,10 @@ def longest_label_length(h):
 
 
 def has_brand_word(h):
-    return int(any(word in h for word in BRAND_WORDS))
+    # Il marchio conta solo se compare fuori dal suo dominio ufficiale:
+    # "paypal-login.web.app" si', "paypal.com" e "www.paypal.com" no.
+    own_label = base_domain(h).split(".")[0]
+    return int(any(word in h and word != own_label for word in BRAND_WORDS))
 
 
 def entropy(h):

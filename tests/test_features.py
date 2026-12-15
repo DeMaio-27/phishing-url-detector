@@ -208,6 +208,10 @@ def test_longest_label_length(hostname, expected):
     [
         ("paypal-secure.example.com", 1),
         ("support-netflix.web.app", 1),
+        ("paypal.com", 0),
+        ("www.paypal.com", 0),
+        ("mail.google.com", 0),
+        ("google.com.secure-login.top", 1),
         ("example.com", 0),
         ("", 0),
     ],
