@@ -1,5 +1,7 @@
 # Phishing URL Detector
 
+[![tests](https://github.com/DeMaio-27/phishing-url-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/DeMaio-27/phishing-url-detector/actions/workflows/tests.yml)
+
 A machine-learning classifier that flags phishing hostnames, served through a REST API, a web page and a Docker image.
 
 > Defensive study project, using public data only. Not a security product.
