@@ -1,8 +1,8 @@
 # Phishing URL Detector
 
-A machine-learning classifier that flags phishing hostnames, to be exposed through a REST API.
+A machine-learning classifier that flags phishing hostnames, served through a REST API, a web page and a Docker image.
 
-> Status: in development (defensive study project, using public data only).
+> Defensive study project, using public data only. Not a security product.
 
 ## Objective
 Given a URL, estimate the probability that it is a phishing site.
@@ -11,7 +11,7 @@ The model looks **only at the hostname** (e.g. `login.example.com`), not at the 
 
 ## Status
 
-**v0.2** – debiased dataset, 5-fold model comparison. FastAPI endpoint and Docker image ready; web interface in progress (v0.3).
+**v1.0** – debiased dataset, 5-fold model comparison, Random Forest served by FastAPI with a web page, Docker image.
 
 ## Dataset
 
@@ -31,7 +31,7 @@ Both classes have exactly **37.6%** of hostnames with a subdomain. Umbrella host
 - 48% of phishing hostnames sit on free hosting platforms (`web.app`, `firebaseapp.com`, `r2.dev`, `weebly.com`, …).
 - Many hostnames belong to the same campaign, so train and test are split **by base domain**, computed with the Public Suffix List (`tldextract`, private domains included: `evil.web.app` and `other.web.app` are different groups).
 
-## Results (v0.2)
+## Results
 
 `StratifiedGroupKFold`, 5 folds grouped by base domain, mean ± standard deviation. The last column scores only hostnames without a subdomain, where counting dots does not help.
 
@@ -59,12 +59,12 @@ PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of 
 ## Roadmap
 - [x] v0.1 – data, feature extraction, baseline
 - [x] v0.2 – debiased dataset, model comparison and evaluation
-- [ ] v0.3 – FastAPI, web interface, Docker
-- [ ] v1.0 – documentation, results, and limitations
+- [x] v0.3 – FastAPI, web interface, Docker
+- [x] v1.0 – documentation, results, and limitations
 
 ## Structure
 ```text
-src/        source code (data loading, feature extraction, training, API)
+src/        source code (data loading, feature extraction, training, API, web page in src/static)
 tests/      automated tests
 notebooks/  data exploration
 data/       data (not versioned; see data/README.md)
@@ -104,7 +104,7 @@ curl -X POST http://127.0.0.1:8000/predict \
 # {"url": "...", "hostname": "paypal-account-verify-login.web.app", "phishing_probability": 0.93, "is_phishing": true}
 ```
 
-Interactive docs at http://127.0.0.1:8000/docs. `GET /health` reports whether the model is loaded.
+Open http://127.0.0.1:8000 for the web page: paste a URL and get the phishing probability. Interactive API docs at http://127.0.0.1:8000/docs. `GET /health` reports whether the model is loaded.
 
 ## Docker
 The image serves the API with the model trained locally, so train first:
@@ -115,7 +115,7 @@ docker build -t phishing-url-detector .
 docker run --rm -p 8000:8000 phishing-url-detector
 ```
 
-Then open http://127.0.0.1:8000/docs. The container runs as a non-root user and has a health check on `/health`. The image installs the same pinned `scikit-learn` version used for training, which is required to load the model.
+Then open http://127.0.0.1:8000 (web page) or http://127.0.0.1:8000/docs (API). The container runs as a non-root user and has a health check on `/health`. The image installs the same pinned `scikit-learn` version used for training, which is required to load the model.
 
 ## Usage
 Run every command from the project root, after downloading the raw data into `data/raw/` (see `data/README.md`).
