@@ -11,7 +11,7 @@ The model looks **only at the hostname** (e.g. `login.example.com`), not at the 
 
 ## Status
 
-**v0.2** – debiased dataset, 5-fold model comparison.
+**v0.2** – debiased dataset, 5-fold model comparison. FastAPI endpoint in progress (v0.3).
 
 ## Dataset
 
@@ -38,9 +38,9 @@ Both classes have exactly **37.6%** of hostnames with a subdomain. Umbrella host
 | Model | F1 (phishing) | False positive rate | F1, no subdomain |
 |---|---|---|---|
 | Rule: 2+ dots = phishing | 0.730 ± 0.006 | 44.1% | 0.793 |
-| Logistic regression | 0.716 ± 0.019 | 25.5% | 0.750 |
-| Random forest | **0.758 ± 0.021** | **18.6%** | **0.814** |
-| Gradient boosting | 0.754 ± 0.020 | 19.4% | 0.809 |
+| Logistic regression | 0.715 ± 0.018 | 25.7% | 0.750 |
+| Random forest | **0.758 ± 0.021** | **18.5%** | **0.812** |
+| Gradient boosting | 0.755 ± 0.020 | 19.2% | 0.808 |
 
 Tree models cut false positives from 44% (rule) to about 19%. Logistic regression no longer beats the rule. The hostname alone carries a limited signal: about one legitimate site in five is still flagged.
 
@@ -52,7 +52,8 @@ PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of 
 - Hostname only: no path, page content, certificate or domain age.
 - Free hosting platforms (`web.app`, `firebaseapp.com`, …) have phishing examples but no legitimate counterpart, so the model can still associate them with phishing.
 - Legitimate subdomains come from DNS traffic (Umbrella) and include technical hostnames (CDN, APIs) that users do not visit directly.
-- Keyword and brand features match legitimate sites too, and cover only a few percent of phishing hostnames.
+- Keyword features match legitimate sites too; keyword and brand features cover only a few percent of phishing hostnames. Brand names count only outside the brand's own domain (`paypal.com` is not flagged, `paypal-login.web.app` is).
+- About one legitimate hostname in five is flagged: e.g. `login.microsoftonline.com` scores 0.77. Treat the score as a signal, not a verdict.
 - Data snapshot of December 2026: phishing changes fast, results will drift.
 
 ## Roadmap
@@ -63,7 +64,7 @@ PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of 
 
 ## Structure
 ```text
-src/        source code (data loading, feature extraction, training)
+src/        source code (data loading, feature extraction, training, API)
 tests/      automated tests
 notebooks/  data exploration
 data/       data (not versioned; see data/README.md)
@@ -87,12 +88,28 @@ source .venv/Scripts/activate
 pip install -r requirements.txt
 ```
 
+## API
+`src/api.py` exposes the final Random Forest (trained on the whole dataset by `python -m src.train`, saved in `models/model.joblib`) through FastAPI. The API applies exactly the training pipeline, `extract_features(extract_hostname(url))`, so there is no train/serve skew.
+
+```bash
+uvicorn src.api:app --reload
+```
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://paypal-account-verify-login.web.app/x"}'
+# {"url": "...", "hostname": "paypal-account-verify-login.web.app", "phishing_probability": 0.93, "is_phishing": true}
+```
+
+Interactive docs at http://127.0.0.1:8000/docs. `GET /health` reports whether the model is loaded.
+
 ## Usage
 Run every command from the project root, after downloading the raw data into `data/raw/` (see `data/README.md`).
 
 ```bash
 python -m src.data    # build data/processed/dataset.csv
-python -m src.train   # 5-fold comparison of rule, LR, RF and GB
+python -m src.train   # 5-fold comparison of rule, LR, RF and GB, then saves the final model
 pytest                # run the tests
 ```
 
