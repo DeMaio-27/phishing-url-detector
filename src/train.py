@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
@@ -13,6 +14,8 @@ from src.features import base_domain, extract_features
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "processed" / "dataset.csv"
+MODEL_PATH = BASE_DIR / "models" / "model.joblib"
+FINAL_MODEL = "Random forest"
 RANDOM_STATE = 42
 N_SPLITS = 5
 
@@ -99,6 +102,23 @@ def main():
             f"{np.mean(fp_rates):>16.1%}"
             f"{np.mean(f1_no_sub):>14.4f} ± {np.std(f1_no_sub):.4f}"
         )
+
+    # Il modello finale si allena su tutti i dati: la cross-validation sopra
+    # serve solo a stimare quanto funziona su domini mai visti.
+    final_model = build_models()[FINAL_MODEL]
+    final_model.fit(X, y)
+
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(
+        {
+            "model": final_model,
+            "feature_names": list(X.columns),
+            "model_name": FINAL_MODEL,
+        },
+        MODEL_PATH,
+        compress=3,
+    )
+    print(f"\nModello finale ({FINAL_MODEL}) salvato in {MODEL_PATH}")
 
 
 if __name__ == "__main__":
