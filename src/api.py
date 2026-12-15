@@ -1,9 +1,13 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from src.predict import MODEL_PATH, load_model, predict_url
+
+INDEX_PAGE = Path(__file__).resolve().parent / "static" / "index.html"
 
 
 class PredictRequest(BaseModel):
@@ -28,9 +32,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Phishing URL Detector",
     description="Stima la probabilita' che un URL sia phishing guardando solo l'hostname.",
-    version="0.3.0",
+    version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(INDEX_PAGE)
 
 
 @app.get("/health")
