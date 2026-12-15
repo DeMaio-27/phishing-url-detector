@@ -1,0 +1,17 @@
+# Solo src/, requirements.txt e il modello entrano nell'immagine.
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ipynb_checkpoints
+data
+notebooks
+docs
+tests
+*.md
+.env
+.vscode
+.idea
