@@ -11,7 +11,7 @@ The model looks **only at the hostname** (e.g. `login.example.com`), not at the 
 
 ## Status
 
-**v0.2** – debiased dataset, 5-fold model comparison. FastAPI endpoint in progress (v0.3).
+**v0.2** – debiased dataset, 5-fold model comparison. FastAPI endpoint and Docker image ready; web interface in progress (v0.3).
 
 ## Dataset
 
@@ -85,8 +85,10 @@ source .venv/Scripts/activate
 # Windows (PowerShell / cmd)
 .venv\Scripts\activate
 
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime + tests, notebook, plots
 ```
+
+`requirements.txt` holds only what the API needs at runtime (it is what the Docker image installs).
 
 ## API
 `src/api.py` exposes the final Random Forest (trained on the whole dataset by `python -m src.train`, saved in `models/model.joblib`) through FastAPI. The API applies exactly the training pipeline, `extract_features(extract_hostname(url))`, so there is no train/serve skew.
@@ -103,6 +105,17 @@ curl -X POST http://127.0.0.1:8000/predict \
 ```
 
 Interactive docs at http://127.0.0.1:8000/docs. `GET /health` reports whether the model is loaded.
+
+## Docker
+The image serves the API with the model trained locally, so train first:
+
+```bash
+python -m src.train                                  # creates models/model.joblib
+docker build -t phishing-url-detector .
+docker run --rm -p 8000:8000 phishing-url-detector
+```
+
+Then open http://127.0.0.1:8000/docs. The container runs as a non-root user and has a health check on `/health`. The image installs the same pinned `scikit-learn` version used for training, which is required to load the model.
 
 ## Usage
 Run every command from the project root, after downloading the raw data into `data/raw/` (see `data/README.md`).
