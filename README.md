@@ -17,7 +17,7 @@ The model looks **only at the hostname** (e.g. `login.example.com`), not at the 
 
 ## Dataset
 
-31,382 hostnames, balanced: 15,691 phishing and 15,691 legitimate. Only the hostname is classified, not the full URL. See `data/README.md` for download instructions.
+31,382 hostnames, balanced: 15,691 phishing and 15,691 legitimate. Only the hostname is classified, not the full URL. Get the exact snapshot with `python -m src.download`, or rebuild it from the raw sources: see `data/README.md`.
 
 | Source | Class | Hostnames | Notes |
 |---|---|---|---|
@@ -66,7 +66,7 @@ PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of 
 
 ## Structure
 ```text
-src/        source code (data loading, feature extraction, training, API, web page in src/static)
+src/        source code (download, data loading, feature extraction, training, API, web page in src/static)
 tests/      automated tests
 notebooks/  data exploration
 data/       data (not versioned; see data/README.md)
@@ -109,10 +109,10 @@ curl -X POST http://127.0.0.1:8000/predict \
 Open http://127.0.0.1:8000 for the web page: paste a URL and get the phishing probability. Interactive API docs at http://127.0.0.1:8000/docs. `GET /health` reports whether the model is loaded.
 
 ## Docker
-The image serves the API with the model trained locally, so train first:
+The image serves the API with the model in `models/`, so get it first:
 
 ```bash
-python -m src.train                                  # creates models/model.joblib
+python -m src.download                               # or: python -m src.train
 docker build -t phishing-url-detector .
 docker run --rm -p 8000:8000 phishing-url-detector
 ```
@@ -120,9 +120,19 @@ docker run --rm -p 8000:8000 phishing-url-detector
 Then open http://127.0.0.1:8000 (web page) or http://127.0.0.1:8000/docs (API). The container runs as a non-root user and has a health check on `/health`. The image installs the same pinned `scikit-learn` version used for training, which is required to load the model.
 
 ## Usage
-Run every command from the project root, after downloading the raw data into `data/raw/` (see `data/README.md`).
+Run every command from the project root.
+
+Quick start, with the published snapshot (dataset + trained model):
 
 ```bash
+python -m src.download          # data/processed/dataset.csv + models/model.joblib, SHA-256 checked
+uvicorn src.api:app             # open http://127.0.0.1:8000
+```
+
+Full pipeline:
+
+```bash
+python -m src.download --raw    # raw sources into data/raw/ (see data/README.md)
 python -m src.data    # build data/processed/dataset.csv
 python -m src.train   # 5-fold comparison of rule, LR, RF and GB, then saves the final model
 pytest                # run the tests
