@@ -1,8 +1,14 @@
 # Phishing URL Detector
 
 [![tests](https://github.com/DeMaio-27/phishing-url-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/DeMaio-27/phishing-url-detector/actions/workflows/tests.yml)
+[![release](https://img.shields.io/github/v/release/DeMaio-27/phishing-url-detector)](https://github.com/DeMaio-27/phishing-url-detector/releases)
+![python](https://img.shields.io/badge/python-3.14-blue)
+![docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)
+[![license](https://img.shields.io/github/license/DeMaio-27/phishing-url-detector)](LICENSE)
 
 A machine-learning classifier that flags phishing hostnames, served through a REST API, a web page and a Docker image.
+
+![Web page: a phishing hostname flagged with its probability](docs/screenshot.png)
 
 > Defensive study project, using public data only. Not a security product.
 
