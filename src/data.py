@@ -50,8 +50,11 @@ def count_dots(hostname):
 
 
 def load_phishing(path):
-    df = pd.read_csv(path)
+    return phishing_hostnames(pd.read_csv(path))
 
+
+def phishing_hostnames(df):
+    """Hostname unici dei phishing verificati di un export PhishTank."""
     if "verified" not in df.columns or "url" not in df.columns:
         raise ValueError("Il CSV phishing deve contenere le colonne 'verified' e 'url'.")
 
