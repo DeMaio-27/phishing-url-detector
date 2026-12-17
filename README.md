@@ -41,16 +41,55 @@ Both classes have exactly **37.6%** of hostnames with a subdomain. Umbrella host
 
 ## Results
 
-`StratifiedGroupKFold`, 5 folds grouped by base domain, mean ± standard deviation. The last column scores only hostnames without a subdomain, where counting dots does not help.
+`StratifiedGroupKFold`, 5 folds grouped by base domain, mean over folds (± standard deviation for F1). Phishing is the positive class, threshold 0.5. PR-AUC and ROC-AUC use the predicted probability (for the rule: the number of dots). The last column scores only hostnames without a subdomain, where counting dots does not help.
 
-| Model | F1 (phishing) | False positive rate | F1, no subdomain |
-|---|---|---|---|
-| Rule: 2+ dots = phishing | 0.730 ± 0.006 | 44.1% | 0.793 |
-| Logistic regression | 0.715 ± 0.018 | 25.7% | 0.750 |
-| Random forest | **0.758 ± 0.021** | **18.5%** | **0.812** |
-| Gradient boosting | 0.755 ± 0.020 | 19.2% | 0.808 |
+| Model | Precision | Recall | F1 | PR-AUC | ROC-AUC | False positive rate | F1, no subdomain |
+|---|---|---|---|---|---|---|---|
+| Rule: 2+ dots = phishing | 0.653 | **0.829** | 0.730 ± 0.006 | 0.623 | 0.687 | 44.1% | 0.793 |
+| Logistic regression | 0.731 | 0.700 | 0.715 ± 0.018 | 0.772 | 0.774 | 25.7% | 0.750 |
+| Random forest | **0.797** | 0.723 | **0.758 ± 0.021** | **0.855** | **0.839** | **18.5%** | **0.812** |
+| Gradient boosting | 0.790 | 0.723 | 0.755 ± 0.020 | 0.850 | 0.837 | 19.2% | 0.808 |
 
 Tree models cut false positives from 44% (rule) to about 19%. Logistic regression no longer beats the rule. The hostname alone carries a limited signal: about one legitimate site in five is still flagged.
+
+Random forest, out-of-fold predictions on all 31,382 hostnames (each predicted by a model that never saw it):
+
+| | Predicted legitimate | Predicted phishing |
+|---|---|---|
+| **Legitimate** | 12,786 | 2,905 |
+| **Phishing** | 4,340 | 11,351 |
+
+### Temporal test
+
+Cross-validation mixes phishing from the same days. To check whether the model works *tomorrow*, the saved v1.1 model (not retrained) was run on PhishTank downloaded on 2026-12-17, keeping only phishing submitted after 2026-12-11 and never seen in training (`python -m src.temporal --download --after 2026-12-11`).
+
+| New phishing hostnames (939) | Hostnames | Recall |
+|---|---|---|
+| All | 939 | 70.6% |
+| Base domain already seen in training | 196 | 87.8% |
+| Base domain never seen | 743 | 66.1% |
+| With subdomain | 586 | 88.9% |
+| Without subdomain | 353 | **40.2%** |
+
+On 939 never-seen legitimate hostnames (same subdomain share) the false positive rate is 25.9%: precision 0.732, recall 0.706, **F1 0.719** against 0.758 in cross-validation. The model degrades moderately over one week; its weak spot is phishing on a freshly registered domain without a subdomain, where it catches fewer than half.
+
+### Error analysis
+
+`python -m src.errors` breaks down the out-of-fold errors of the Random Forest.
+
+| Segment | Hostnames | False positive rate | Recall |
+|---|---|---|---|
+| No subdomain | 19,570 | 3.3% | 70.6% |
+| With subdomain | 11,812 | **43.7%** | 75.2% |
+| On a free hosting platform | 6,969 | – (no legitimate) | 93.6% |
+| Not on a free hosting platform | 24,413 | 18.5% | **55.4%** |
+| Hostname 1–10 characters | 2,876 | 0.6% | 1.7% |
+| Hostname 31+ characters | 5,727 | 47.0% | 96.5% |
+
+- **Almost all false positives are legitimate hostnames with a subdomain**, mostly technical ones with random IDs (`us01xmpp-xsrsrv-container20.zoom.us`, `a201836.reutersmedia.net`): to a lexical model they look exactly like phishing.
+- **Free hosting platforms inflate recall.** Off those platforms the model catches 55% of phishing. Part of the 94% on platforms is learned from the platform itself, since the dataset has no legitimate sites there.
+- **Length is the dominant signal**: short phishing hostnames (`pw6jntnd.xyz`, `exchange24.pro`) are almost never caught, long legitimate ones are often flagged.
+- **Some phishing cannot be seen from the hostname**: PhishTank lists pages hosted on legitimate services (`fr.wix.com`, `ib.adnxs.com`), whose hostname is legitimate by construction.
 
 ### Rejected alternative
 PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of its legitimate URLs are `www.domain.tld` homepages, only 2.8% have a real subdomain (mostly `.edu`/`.gov`), so it would reintroduce the same bias.
@@ -61,14 +100,17 @@ PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of 
 - Free hosting platforms (`web.app`, `firebaseapp.com`, …) have phishing examples but no legitimate counterpart, so the model can still associate them with phishing.
 - Legitimate subdomains come from DNS traffic (Umbrella) and include technical hostnames (CDN, APIs) that users do not visit directly.
 - Keyword features match legitimate sites too; keyword and brand features cover only a few percent of phishing hostnames. Brand names count only outside the brand's own domain (`paypal.com` is not flagged, `paypal-login.web.app` is).
-- About one legitimate hostname in five is flagged: e.g. `login.microsoftonline.com` scores 0.77. Treat the score as a signal, not a verdict.
-- Data snapshot of December 2026: phishing changes fast, results will drift.
+- About one legitimate hostname in five is flagged, and more than two in five among hostnames with a subdomain: e.g. `login.microsoftonline.com` scores 0.77. Treat the score as a signal, not a verdict.
+- Phishing on a new domain without a subdomain is caught less than half the time (temporal test: 40%).
+- Phishing hosted on legitimate services (`wix.com`, ad networks) has a legitimate hostname and cannot be detected here.
+- Data snapshot of December 2026: phishing changes fast. After one week F1 dropped from 0.758 to 0.719 (temporal test).
 
 ## Roadmap
 - [x] v0.1 – data, feature extraction, baseline
 - [x] v0.2 – debiased dataset, model comparison and evaluation
 - [x] v0.3 – FastAPI, web interface, Docker
 - [x] v1.0 – documentation, results, and limitations
+- [ ] v1.2 – temporal test, error analysis, calibrated threshold, typosquatting features
 
 ## Structure
 ```text
@@ -141,6 +183,8 @@ Full pipeline:
 python -m src.download --raw    # raw sources into data/raw/ (see data/README.md)
 python -m src.data    # build data/processed/dataset.csv
 python -m src.train   # 5-fold comparison of rule, LR, RF and GB, then saves the final model
+python -m src.errors  # error analysis on the out-of-fold predictions
+python -m src.temporal --download --after 2026-12-11   # temporal test on today's PhishTank
 pytest                # run the tests
 ```
 
