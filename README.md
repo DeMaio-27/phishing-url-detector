@@ -19,7 +19,7 @@ The model looks **only at the hostname** (e.g. `login.example.com`), not at the 
 
 ## Status
 
-**v1.0** – debiased dataset, 5-fold model comparison, Random Forest served by FastAPI with a web page, Docker image.
+**v1.1** – debiased dataset, 5-fold model comparison, Random Forest served by FastAPI with a web page, Docker image, checksum-verified data snapshot. Temporal test and error analysis are on `main` and will ship in v1.2.
 
 ## Dataset
 
@@ -110,7 +110,8 @@ PhiUSIIL (UCI, 2024) was evaluated as a legitimate source and rejected: 100% of 
 - [x] v0.2 – debiased dataset, model comparison and evaluation
 - [x] v0.3 – FastAPI, web interface, Docker
 - [x] v1.0 – documentation, results, and limitations
-- [ ] v1.2 – temporal test, error analysis, calibrated threshold, typosquatting features
+- [x] v1.1 – reproducible data snapshot with SHA-256 checks
+- [ ] v1.2 – temporal test ✅, error analysis ✅, calibrated threshold, typosquatting features
 
 ## Structure
 ```text
